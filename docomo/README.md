@@ -56,7 +56,7 @@ adb shell "/data/local/tmp/su -c '/data/adb/ksud debug set-manager com.rifsxd.ks
 adb shell "/data/local/tmp/su -c 'rm -f /data/adb/ksu/sulogd.lock; setsid /data/adb/ksud debug sulogd </dev/null >/data/local/tmp/sulogd.log 2>&1 &'"
 ```
 
-Windows 下可直接用 `docomo/restore_root.ps1`，它把上面 1–5 串起来了。
+Windows 下可直接用 `docomo/restore_root.ps1`，它把上面 1–5 串起来，并额外补了 set-manager、拉起 sulogd、以及模块的 `post-fs-data` / `services` 阶段。脚本会自适应路径，放在仓库 `docomo/` 下或项目根目录都能直接跑。
 
 ## 踩过的坑（按顺序）
 
