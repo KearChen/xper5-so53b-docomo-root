@@ -278,6 +278,19 @@ xper5/
 
 <img width="100%" src="https://capsule-render.vercel.app/api?type=rect&color=0:7C4DFF,100:00E676&height=3"/>
 
+## 📱 SO-53B (NTT docomo) — verified
+
+The docomo variant `SO-53B` (pdx214, kernel `5.4.210-qgki-g90a273aa1b9a`, firmware `61.2.C.0.212`) runs this pipeline with the **same offsets as SOG05** — no separate target is needed. Struct offsets were re-derived from the docomo firmware image and match upstream exactly (`init_task 0x2bb0ac0`, `init_cred 0x2bbd1f0`, `root_task_group 0x2e0f760`, `selinux_state 0x2dfc000`, `sysctl_bootid 0x2ea0431`, `KIMAGE_TEXT_BASE 0xffffffc010000000`).
+
+Full field notes and scripts: **[`docomo/README.md`](docomo/README.md)**
+
+Two requirements that are easy to miss:
+
+- The KernelSU-Next manager needs **uapi ≥ 6** (the LKM reports `v4.1.0 (34678-6)`). Public releases top out at uapi 5 (`v3.4.2 (33355-5)`) and 4 (`ReSukiSU v4.2.0-rc3`), both of which refuse to work. Use a main-branch CI build, e.g. `KernelSU_Next_v3.4.2-402-g4db69eac_33757-release.apk` (`33757-6`).
+- `sulogd` must be alive. Without it, unprivileged apps that exec `su` are silently aliased to `sh`, so root detection fails with no error and no prompt.
+
+Windows helper: `docomo/restore_root.ps1` (exploit → dump kallsyms → re-patch the LKM → insmod → set manager → start sulogd).
+
 ## 🙏 Credits
 
 This project stands on the shoulders of incredible open‑source work:
