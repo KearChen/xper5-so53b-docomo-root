@@ -291,6 +291,8 @@ Two requirements that are easy to miss:
 
 Windows helper: `docomo/restore_root.ps1` (exploit → dump kallsyms → re-patch the LKM → insmod → set manager → start sulogd).
 
+Prebuilt APKs are attached to the **[`so53b-v1` release](https://github.com/KearChen/xper5-so53b-docomo-root/releases/tag/so53b-v1)**: the KernelSU-Next manager that matches uapi 6 (`33757-6`, required), and the upstream 1-Click Shizuku root APK (`com.sog05.root`). Note that the 1-Click APK hardcodes ReSukiSU / SukiSU Ultra as its manager, so its manager step must be overridden with `ksud debug set-manager com.rifsxd.ksunext`.
+
 ## 🙏 Credits
 
 This project stands on the shoulders of incredible open‑source work:
