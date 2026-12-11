@@ -2,7 +2,7 @@ name: Build & Publish Rolling Release
 
 on:
   push:
-    branches: [ main, master, kexec-debug ]
+    branches: [ main, master ]
   workflow_dispatch:
     inputs:
       target:
@@ -14,9 +14,6 @@ on:
           - auto
           - all
           - zip
-          - kexec-mod
-          - kexec-launcher
-          - guest-kernel
           - root-suite
 
 permissions:
@@ -30,9 +27,6 @@ jobs:
   detect:
     runs-on: ubuntu-latest
     outputs:
-      kexec_mod:      ${{ steps.filter.outputs.kexec_mod }}
-      kexec_launcher: ${{ steps.filter.outputs.kexec_launcher }}
-      guest_kernel:   ${{ steps.filter.outputs.guest_kernel }}
       root_ksu:       ${{ steps.filter.outputs.root_ksu }}
       root_exploit:   ${{ steps.filter.outputs.root_exploit }}
       root_apk:       ${{ steps.filter.outputs.root_apk }}
@@ -69,39 +63,15 @@ jobs:
 
           match() { echo "$CHANGED" | grep -qE "$1"; }
 
-          KM=false; KL=false; GK=false; RK=false; RE=false; RA=false
+          RK=false; RE=false; RA=false
 
           if [ "$TARGET" = "all" ]; then
-            KM=true; KL=true; GK=true; RK=true; RE=true; RA=true
+            RK=true; RE=true; RA=true
           elif [ "$TARGET" = "zip" ]; then
             : # Skip all builds; publish job will repack existing release assets into xper5-prebuilts.zip
-          elif [ "$TARGET" = "kexec-mod" ]; then
-            KM=true
-          elif [ "$TARGET" = "kexec-launcher" ]; then
-            KL=true
-          elif [ "$TARGET" = "guest-kernel" ]; then
-            GK=true
           elif [ "$TARGET" = "root-suite" ]; then
             RK=true; RE=true; RA=true
           else
-            # kexec-mod: trigger on path change OR missing asset in 'latest' release
-            if match '^(kexec/mod/|device/sog05-5\.4\.210/(kernel_config|Module\.symvers|kheaders\.tar\.xz)$)' \
-               || ! has_asset kexec_mod.ko || ! has_asset kexec_mod_arm64.ko || ! has_asset redir.so || ! has_asset kexec; then
-              KM=true
-            fi
-
-            # kexec-launcher: trigger on path change OR missing asset
-            if match '^(kexec/launcher/|device/sog05-5\.4\.210/live_pdx214\.dtb$)' \
-               || ! has_asset kexec_dtb_patch || ! has_asset f2fs_pin_check || ! has_asset initrd_android.img || ! has_asset initrd_shell.img || ! has_asset busybox; then
-              KL=true
-            fi
-
-            # guest-kernel: trigger on kernel patch/config change OR missing Image.xperia
-            if match '^kexec/kernel/' \
-               || ! has_asset Image.xperia; then
-              GK=true
-            fi
-
             # root-ksu: trigger on ksu scripts/device headers change OR missing kernelsu.ko
             if match '^(root/ksu/|device/sog05-5\.4\.210/(kernel_config|Module\.symvers|kheaders\.tar\.xz|kallsyms\.gz)$)' \
                || ! has_asset kernelsu.ko; then
@@ -120,144 +90,19 @@ jobs:
           fi
 
           ANY=false
-          if [ "$KM" = "true" ] || [ "$KL" = "true" ] || [ "$GK" = "true" ] || [ "$RK" = "true" ] || [ "$RE" = "true" ] || [ "$RA" = "true" ] \
+          if [ "$RK" = "true" ] || [ "$RE" = "true" ] || [ "$RA" = "true" ] \
              || [ "$TARGET" = "zip" ] || ! has_asset xper5-prebuilts.zip; then
             ANY=true
           fi
 
           {
-            echo "kexec_mod=$KM"
-            echo "kexec_launcher=$KL"
-            echo "guest_kernel=$GK"
             echo "root_ksu=$RK"
             echo "root_exploit=$RE"
             echo "root_apk=$RA"
             echo "any=$ANY"
           } >> "$GITHUB_OUTPUT"
 
-          echo "Build plan: kexec_mod=$KM kexec_launcher=$KL guest_kernel=$GK root_ksu=$RK root_exploit=$RE root_apk=$RA any=$ANY"
-
-  kexec-mod:
-    needs: detect
-    if: needs.detect.outputs.kexec_mod == 'true'
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
-            make bc bison flex libssl-dev libelf-dev xz-utils curl patch python3
-
-      - name: Cache Android Clang 11 (r383902b1)
-        id: clang-cache
-        uses: actions/cache@v4
-        with:
-          path: /tmp/clang-11
-          key: aosp-clang-r383902b1-v1
-
-      - name: Download Android Clang 11 (r383902b1)
-        if: steps.clang-cache.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p /tmp/clang-11
-          curl -fL --retry 3 \
-            "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/android-11.0.0_r48/clang-r383902b1.tar.gz" \
-            | tar -xz -C /tmp/clang-11
-
-      - name: Build kexec_mod*.ko, redir.so & kexec
-        run: |
-          CLANG_DIR=/tmp/clang-11/bin BUILD_ROOT=/tmp/kexec-build \
-            bash kexec/mod/build.sh --clean --with-kexec
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dist-kexec-mod
-          path: |
-            prebuilt/kexec/kexec_mod.ko
-            prebuilt/kexec/kexec_mod_arm64.ko
-            prebuilt/kexec/redir.so
-            prebuilt/kexec/kexec
-          if-no-files-found: error
-
-  kexec-launcher:
-    needs: detect
-    if: needs.detect.outputs.kexec_launcher == 'true'
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            gcc gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
-            make curl tar bzip2 cpio gzip
-
-      - name: Sparse-checkout libfdt headers from kernel tree
-        run: |
-          git clone --depth=1 --filter=blob:none --sparse -b master_qcom_a13 \
-            https://github.com/Skyler1n/android_kernel_sony_sm8350.git /tmp/fdt_tree
-          git -C /tmp/fdt_tree sparse-checkout set scripts/dtc/libfdt
-
-      - name: Build busybox, kexec_dtb_patch, f2fs_pin_check & initrds
-        run: |
-          bash kexec/launcher/build_busybox.sh
-          FDT_DIR=/tmp/fdt_tree/scripts/dtc/libfdt bash kexec/launcher/build_dtb_patch.sh
-          bash kexec/launcher/build_initrd_android.sh
-          bash kexec/launcher/build_initrd_shell.sh
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dist-kexec-launcher
-          path: |
-            prebuilt/kexec/busybox
-            prebuilt/kexec/kexec_dtb_patch
-            prebuilt/kexec/f2fs_pin_check
-            prebuilt/kexec/initrd_android.img
-            prebuilt/kexec/initrd_shell.img
-          if-no-files-found: error
-
-  guest-kernel:
-    needs: detect
-    if: needs.detect.outputs.guest_kernel == 'true'
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
-            make bc bison flex libssl-dev libelf-dev xz-utils curl python3 cpio device-tree-compiler
-
-      - name: Cache Android Clang 11 (r383902b1)
-        id: clang-cache
-        uses: actions/cache@v4
-        with:
-          path: /tmp/clang-11
-          key: aosp-clang-r383902b1-v1
-
-      - name: Download Android Clang 11 (r383902b1)
-        if: steps.clang-cache.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p /tmp/clang-11
-          curl -fL --retry 3 \
-            "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/android-11.0.0_r48/clang-r383902b1.tar.gz" \
-            | tar -xz -C /tmp/clang-11
-
-      - name: Build guest kernel Image.xperia (5.4.229)
-        run: |
-          CLANG_DIR=/tmp/clang-11/bin BUILD_ROOT=/tmp/kexec-build \
-            bash kexec/kernel/build.sh
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dist-guest-kernel
-          path: prebuilt/kexec/Image.xperia
-          if-no-files-found: error
+          echo "Build plan: root_ksu=$RK root_exploit=$RE root_apk=$RA any=$ANY"
 
   root-ksu:
     needs: detect
@@ -483,7 +328,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [ detect, kexec-mod, kexec-launcher, guest-kernel, root-ksu, root-exploit, root-apk ]
+    needs: [ detect, root-ksu, root-exploit, root-apk ]
     if: always() && needs.detect.outputs.any == 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
     steps:
@@ -491,9 +336,6 @@ jobs:
 
       - name: Download built artifacts from this run (if any)
         if: >-
-          needs.detect.outputs.kexec_mod == 'true' ||
-          needs.detect.outputs.kexec_launcher == 'true' ||
-          needs.detect.outputs.guest_kernel == 'true' ||
           needs.detect.outputs.root_ksu == 'true' ||
           needs.detect.outputs.root_exploit == 'true' ||
           needs.detect.outputs.root_apk == 'true'
@@ -508,7 +350,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p release_assets zip_raw zip_tree/prebuilt/kexec zip_tree/prebuilt/root
+          mkdir -p release_assets zip_raw zip_tree/prebuilt/root
 
           # Start from existing release assets (if release already exists), skipping old zip
           if gh release view latest >/dev/null 2>&1; then
@@ -522,10 +364,7 @@ jobs:
             cp -f release_assets/* zip_raw/
           fi
 
-          # Arrange zip into prebuilt/{kexec,root}/ so unzipping at repo root works directly
-          for f in Image.xperia busybox f2fs_pin_check initrd_android.img initrd_shell.img kexec kexec_dtb_patch kexec_mod.ko kexec_mod_arm64.ko redir.so; do
-            [ -f "zip_raw/$f" ] && cp -f "zip_raw/$f" "zip_tree/prebuilt/kexec/$f"
-          done
+          # Arrange zip into prebuilt/root/ so unzipping at repo root works directly
           for f in app-arm64-v8a-release.apk exploit_static kernelsu.ko; do
             [ -f "zip_raw/$f" ] && cp -f "zip_raw/$f" "zip_tree/prebuilt/root/$f"
           done
@@ -533,7 +372,7 @@ jobs:
           (cd zip_tree && zip -r -9 "$GITHUB_WORKSPACE/release_assets/xper5-prebuilts.zip" prebuilt)
           ls -lh release_assets/
 
-          NOTES="Automated rolling build from \`${GITHUB_SHA::7}\` (${GITHUB_REF_NAME}). Download \`xper5-prebuilts.zip\` and unzip in the repo root (or let \`bash deploy.sh\` download individual assets automatically)."
+          NOTES="Automated rolling build from \`${GITHUB_SHA::7}\` (${GITHUB_REF_NAME}). Download \`xper5-prebuilts.zip\` and unzip in the repo root."
           if ! gh release view latest >/dev/null 2>&1; then
             gh release create latest \
               --title "xper5 Latest Prebuilts" \

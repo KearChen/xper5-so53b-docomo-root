@@ -18,7 +18,8 @@ class ShizukuRunner(private val context: Context) {
 
     fun state(): State = try {
         if (!Shizuku.pingBinder()) State.NOT_RUNNING
-        else if (Shizuku.getUid() != Process.SHELL_UID) State.NOT_RUNNING
+        // Accept either the adb/shell identity (2000) or a root-mode Shizuku (uid 0).
+        else if (Shizuku.getUid() != Process.SHELL_UID && Shizuku.getUid() != ROOT_UID) State.NOT_RUNNING
         else if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) State.PERMISSION_REQUIRED
         else State.READY
     } catch (_: Throwable) {
@@ -96,5 +97,6 @@ class ShizukuRunner(private val context: Context) {
 
     companion object {
         const val PERM_REQUEST = 0x5057
+        const val ROOT_UID = 0
     }
 }

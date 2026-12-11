@@ -1,7 +1,6 @@
 # ---- build outputs & downloaded release binaries ----
 prebuilt/
 build/
-mod_out/
 out/
 root/exploit/build/
 root/exploit/bin/
@@ -10,11 +9,8 @@ root/apk/build/
 root/apk/app/build/
 root/apk/app/src/main/jniLibs/
 root/apk/app/src/main/assets/
-kexec/launcher/src/dm_linear
-kexec/launcher/src/dm_setup
-kexec/launcher/src/f2fs_pin_check
-kexec/launcher/src/kexec_dtb_patch
-kexec/launcher/src/nbd_client
+
+# ---- local dumps / backups ----
 dumps_*/
 backups/
 xperia_dump/
@@ -22,6 +18,7 @@ xperia_dump/
 kallsyms.txt
 kernel_config.gz
 
+# ---- editor / language noise ----
 .DS_Store
 .idea/
 *.swp
@@ -29,9 +26,5 @@ kernel_config.gz
 *.orig
 __pycache__/
 ksud
-dsu_staging/
 *.zip
-android13_lineage20/
-android17_lineage24/
 logs/
-5.4-custom-kernel/
