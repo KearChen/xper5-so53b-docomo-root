@@ -28,9 +28,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Shizuku.addRequestPermissionResultListener(permListener)
-        Shizuku.addBinderReceivedListenerSticky(binderListener)
-        Shizuku.addBinderDeadListener(binderDeadListener)
 
         val pad = (16 * resources.displayMetrics.density).toInt()
         val col = LinearLayout(this).apply {
@@ -54,6 +51,14 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(col)
         refresh()
+
+        // Register Shizuku listeners after the UI fields are initialized:
+        // addBinderReceivedListenerSticky invokes the callback synchronously when
+        // a binder is already alive, and that callback calls refresh() which touches
+        // the lateinit views above — registering earlier would crash on first launch.
+        Shizuku.addRequestPermissionResultListener(permListener)
+        Shizuku.addBinderReceivedListenerSticky(binderListener)
+        Shizuku.addBinderDeadListener(binderDeadListener)
     }
 
     override fun onDestroy() {
