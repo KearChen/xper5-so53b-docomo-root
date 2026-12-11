@@ -17,7 +17,8 @@ import java.util.zip.ZipFile
  *   3. kspatch -> rebase the 34 ABS symbols in kernelsu.ko
  *   4. Clean legacy Magisk artifacts and setup /data/adb/ksu
  *   5. insmod -> load KernelSU into live kernel
- *   6. Crown manager (ReSukiSU uid 10419) -> write ksu_debug_manager_appid
+ *   6. Crown manager (KernelSU-Next com.rifsxd.ksunext) -> write ksu_debug_manager_appid
+ *   7. Start ksud post-fs-data / services / boot-completed and keep sulogd resident
  */
 @Keep
 class RootService : IRootService.Stub {
@@ -215,14 +216,20 @@ class RootService : IRootService.Stub {
             run(listOf(su.absolutePath, "-c", "/data/adb/ksud sepolicy patch \"allow kernel service_manager_type service_manager { add find }\""), ksudLog, cb)
             run(listOf(su.absolutePath, "-c", "/data/adb/ksud sepolicy patch \"allow kernel default_android_service service_manager { add find }\""), ksudLog, cb)
             run(listOf(su.absolutePath, "-c", "sed -i 's/--propagation slave //g' /data/adb/modules/zygisk_lsposed/service.sh 2>/dev/null || true"), ksudLog, cb)
+            // Clear crash-protection marker left behind when a previous run skipped `services`,
+            // otherwise post-fs-data disables the module on boot.
+            run(listOf(su.absolutePath, "-c", "rm -f /data/adb/modules/*/flag/need_recuser"), ksudLog, cb)
             run(listOf(su.absolutePath, "-c", "chmod 755 /data/adb/ksud && nohup /data/adb/ksud post-fs-data >/dev/null 2>&1 &"), ksudLog, cb)
             Thread.sleep(1500)
             run(listOf(su.absolutePath, "-c", "nohup /data/adb/ksud services >/dev/null 2>&1 &"), ksudLog, cb)
             run(listOf(su.absolutePath, "-c", "nohup /data/adb/ksud boot-completed >/dev/null 2>&1 &"), ksudLog, cb)
+            // sulogd must stay resident: without it the su handed out to apps is silently
+            // downgraded to sh. Drop a stale lock first so the new daemon does not exit.
+            run(listOf(su.absolutePath, "-c", "rm -f /data/adb/ksu/sulogd.lock; setsid /data/adb/ksud debug sulogd </dev/null >/data/local/tmp/sulogd.log 2>&1 &"), ksudLog, cb)
             log(cb, "<s> KernelSU modules daemon initialized")
         }
 
-        log(cb, "<s> SUCCESS! Open ReSukiSU to manage superuser permissions.")
+        log(cb, "<s> SUCCESS! Open KernelSU-Next to manage superuser permissions.")
         return 0
     }
 
@@ -347,7 +354,10 @@ class RootService : IRootService.Stub {
     }
 
     private fun crownManager(su: File, cb: IRootCallback) {
+        // KernelSU-Next (com.rifsxd.ksunext) first: this is the uapi-6 manager that
+        // matches the shipped LKM. Other packages kept only as fallbacks.
         val candidates = listOf(
+            "com.rifsxd.ksunext",
             "com.resukisu.resukisu",
             "com.originsu.manager",
             "me.weishu.kernelsu",
