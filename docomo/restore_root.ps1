@@ -43,8 +43,10 @@ if ((adb shell "getprop sys.boot_completed").Trim() -ne "1") { Say "[-] 系统�
 $lock = (adb shell "dumpsys window" | Select-String "mDreamingLockscreen=true").Count
 if ($lock -gt 0) { Say "[-] 屏幕锁着。请先解锁（CE 未解密时第三方 App 和 root 请求都不可用）"; exit 1 }
 
-$ksud = (adb shell "ls /data/adb/ksud 2>/dev/null").Trim()
-if (-not $ksud) { Say "[-] 设备上没有 /data/adb/ksud，请先装一次 KernelSU-Next 管理器并完成部署"; exit 1 }
+# 普通 shell 进不去 /data/adb（700 root），前置只检查 tmp 里的 ksud 备份；
+# 真正落盘到 /data/adb/ksud 的动作放在提权之后用 su 执行（见第 2 步后）。
+$ksudBak = (adb shell "ls /data/local/tmp/ksud 2>/dev/null").Trim()
+if (-not $ksudBak) { Say "[-] 找不到 ksud：/data/adb/ksud 与 /data/local/tmp/ksud 都没有。请先在 KernelSU-Next 管理器完成一次部署，或把 ksud 放到 /data/local/tmp/ksud"; exit 1 }
 
 # ---------------------------------------------------------------- 2. 提权
 Say "=== 2/7 推送并执行 exploit ==="
@@ -62,6 +64,15 @@ for ($i = 1; $i -le 24; $i++) {
 }
 if (-not $ok) { Say "[-] 本次未打穿，重跑本脚本"; exit 1 }
 Say "[+] 临时 root 就绪"
+
+# ---------------------------------------------------------------- 2.5 就位 ksud
+# 持久分区若被清，/data/adb/ksud 可能缺失；从 /data/local/tmp/ksud 备份放回并赋权。
+Say "=== 2.5/7 就位 ksud ==="
+adb shell "/data/local/tmp/su -c 'mkdir -p /data/adb/ksu; [ -f /data/adb/ksud ] || cp /data/local/tmp/ksud /data/adb/ksud; chmod 755 /data/adb/ksud'" | Out-Null
+if (-not (adb shell "/data/local/tmp/su -c 'test -x /data/adb/ksud && echo ok'").Trim()) {
+    Say "[-] /data/adb/ksud 未能就位（备份 /data/local/tmp/ksud 是否还在？）"; exit 1
+}
+Say "[+] ksud 就位"
 
 # ---------------------------------------------------------------- 3. 导出符号
 Say "=== 3/7 导出本次内核符号 ==="
@@ -110,7 +121,9 @@ Say "=== 6/7 拉起 sulogd ==="
 # 残留锁会让新进程直接退出，必须先清
 adb shell "/data/local/tmp/su -c 'rm -f /data/adb/ksu/sulogd.lock; setsid /data/adb/ksud debug sulogd </dev/null >/data/local/tmp/sulogd.log 2>&1 &'" | Out-Null
 Start-Sleep -Seconds 2
-if (adb shell "ps -A" | Select-String "sulogd") {
+# sulogd 的进程名会被 cloak 成 exe，不能靠 ps 进程名匹配；改为扫描 cmdline 里的 sulogd 标记。
+$sulog = (adb shell "/data/local/tmp/su -c 'grep -l sulogd /proc/*/cmdline 2>/dev/null'").Trim()
+if ($sulog) {
     Say "[+] sulogd 在跑"
 } else {
     Say "[!] sulogd 没起来，看 /data/local/tmp/sulogd.log；没有它 App 的 su 会被静默降级成 sh"
